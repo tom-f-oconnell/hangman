@@ -19,13 +19,16 @@ use super::Ads1230;
 #[cfg(feature = "nrf52840")]
 use super::Hx711;
 use super::{average, median::Median, Command, RawReading, Sample, SampleProducerMut, SampleType};
-use crate::{make_static, nonvolatile::Nvm, MeasureCommandReceiver};
+use crate::{
+    make_static,
+    nonvolatile::{Nvm, SharedFlash},
+    MeasureCommandReceiver,
+};
 use embassy_futures::select::Either;
 use embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use embassy_sync::mutex::Mutex;
 use embassy_time::{Duration, Instant};
 use hangman_utils::two_point_cal::{self, CalPoint, TwoPoint};
-use nrf_softdevice::Softdevice;
 
 #[cfg(feature = "nrf52832")]
 type Adc = Ads1230<'static>;
@@ -172,13 +175,13 @@ async fn measure(context: &mut MeasurementContext) {
 }
 
 #[embassy_executor::task]
-pub async fn task_function(rx: MeasureCommandReceiver, adc: Adc, sd: &'static Softdevice) {
+pub async fn task_function(rx: MeasureCommandReceiver, adc: Adc, flash: &'static SharedFlash) {
     defmt::debug!("Starting measurement task");
     let adc: &SharedAdc = make_static!(SharedAdc, Mutex::new(adc));
     let median: &'static SharedFilteredAdc =
         make_static!(SharedFilteredAdc, Mutex::new(Median::new(adc)));
 
-    let nvm = Nvm::new(sd);
+    let nvm = Nvm::new(flash).await;
     let cal_m = nvm.read_cal_m();
     let cal_b = nvm.read_cal_b();
     defmt::info!("Loaded calibration: m={=f32} b={=i32}", cal_m, cal_b);

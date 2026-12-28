@@ -38,11 +38,13 @@ use hangman::console;
 use hangman::{
     battery_voltage, ble, blocking_hal,
     button::{self, Button},
-    make_static, pac, util,
+    make_static,
+    nonvolatile::SharedFlash,
+    pac, util,
     weight::{self, Hx711},
     MeasureCommandChannel, SharedDelay,
 };
-use nrf_softdevice::{self as _, SocEvent, Softdevice};
+use nrf_softdevice::{self as _, Flash, SocEvent, Softdevice};
 use panic_probe as _;
 
 #[global_allocator]
@@ -156,7 +158,8 @@ async fn main(spawner: Spawner) -> ! {
     hx711.power_down().await;
 
     let ch: &MeasureCommandChannel = make_static!(MeasureCommandChannel, Channel::new());
-    spawner.must_spawn(weight::task_function(ch.receiver(), hx711, sd));
+    let flash: &SharedFlash = make_static!(SharedFlash, Mutex::new(Flash::take(sd)));
+    spawner.must_spawn(weight::task_function(ch.receiver(), hx711, flash));
 
     #[cfg(feature = "console")]
     {

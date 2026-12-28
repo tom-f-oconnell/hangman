@@ -37,11 +37,13 @@ use embedded_alloc::Heap;
 use hangman::{
     battery_voltage, ble, blocking_hal,
     button::{self, Button},
-    make_static, pac, sleep, util,
+    make_static,
+    nonvolatile::SharedFlash,
+    pac, sleep, util,
     weight::{self, Ads1230},
     MeasureCommandChannel, SharedDelay,
 };
-use nrf_softdevice::{self as _, Softdevice};
+use nrf_softdevice::{self as _, Flash, Softdevice};
 use panic_probe as _;
 
 #[global_allocator]
@@ -152,7 +154,8 @@ async fn main(spawner: Spawner) -> ! {
     adc.schedule_offset_calibration().await;
 
     let ch: &MeasureCommandChannel = make_static!(MeasureCommandChannel, Channel::new());
-    spawner.must_spawn(weight::task_function(ch.receiver(), adc, sd));
+    let flash: &SharedFlash = make_static!(SharedFlash, Mutex::new(Flash::take(sd)));
+    spawner.must_spawn(weight::task_function(ch.receiver(), adc, flash));
 
     // This will run the offset calibration that we scheduled above
     let sync = make_static!(Signal<NoopRawMutex, ()>, Signal::new());

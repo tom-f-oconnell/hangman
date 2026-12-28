@@ -25,9 +25,13 @@
 use aligned::{Aligned, A32};
 use as_slice::AsMutSlice;
 use crc::{Crc, CRC_32_ISCSI};
+use embassy_sync::{blocking_mutex::raw::NoopRawMutex, mutex::Mutex};
 use embedded_storage::nor_flash::ReadNorFlash;
 use embedded_storage_async::nor_flash::NorFlash;
-use nrf_softdevice::{Flash, Softdevice};
+use nrf_softdevice::Flash;
+
+/// There can only be one instance of the SoftDevice's flash driver, so it has to be shared
+pub type SharedFlash = Mutex<NoopRawMutex, Flash>;
 
 /// Address of start of Flash page
 #[cfg(feature = "nrf52840")]
@@ -76,27 +80,28 @@ fn checksum(bytes: &[u8]) -> [u8; 4] {
 }
 
 pub struct Nvm {
-    flash: Flash,
+    flash: &'static SharedFlash,
     cache: AlignedCache,
     dirty: bool,
 }
 
 impl Nvm {
-    pub fn new(sd: &Softdevice) -> Self {
-        let flash = Flash::take(sd);
+    pub async fn new(flash: &'static SharedFlash) -> Self {
         let mut new = Self {
             flash,
             cache: Aligned::default(),
             dirty: false,
         };
-        new.flash
-            .read(MIN_ADDR, bytemuck::bytes_of_mut(&mut *new.cache))
-            .unwrap();
+        let mut flash = flash.lock().await;
+        ReadNorFlash::read(
+            &mut *flash,
+            MIN_ADDR,
+            bytemuck::bytes_of_mut(&mut *new.cache),
+        )
+        .unwrap();
         // Must only read into 4-byte aligned buffer
         let mut stored_checksum: Aligned<A32, [u8; 4]> = Aligned::default();
-        new.flash
-            .read(CHECKSUM_ADDR, stored_checksum.as_mut_slice())
-            .unwrap();
+        ReadNorFlash::read(&mut *flash, CHECKSUM_ADDR, stored_checksum.as_mut_slice()).unwrap();
         let load_defaults = *stored_checksum != checksum(bytemuck::bytes_of(&*new.cache));
 
         if load_defaults {
@@ -131,15 +136,16 @@ impl Nvm {
         let raw_cache = bytemuck::bytes_of(&*self.cache);
         let mut aligned_checksum: Aligned<A32, [u8; 4]> = Aligned::default();
         *aligned_checksum = checksum(raw_cache);
-        self.flash
+        let mut flash = self.flash.lock().await;
+        flash
             .erase(MIN_ADDR, MAX_ADDR)
             .await
             .expect("Erase to succeed");
-        self.flash
+        flash
             .write(MIN_ADDR, raw_cache)
             .await
             .expect("Write to succeed");
-        self.flash
+        flash
             .write(CHECKSUM_ADDR, &*aligned_checksum)
             .await
             .expect("Write to succeed");
