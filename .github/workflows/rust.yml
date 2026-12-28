@@ -30,6 +30,18 @@ jobs:
     - name: Clippy nrf52840
       run: cargo clippy --bin proto0_0 --bin blinky_p0 --bin dongle --features nrf52840 --no-default-features
       working-directory: hangman
+    - name: Build hangman_boot nrf52832
+      run: cargo build --release --features nrf52832
+      working-directory: hangman_boot
+    - name: Build hangman_boot nrf52840
+      run: cargo build --release --features nrf52840 --no-default-features
+      working-directory: hangman_boot
+    - name: Clippy hangman_boot nrf52832
+      run: cargo clippy --features nrf52832
+      working-directory: hangman_boot
+    - name: Clippy hangman_boot nrf52840
+      run: cargo clippy --features nrf52840 --no-default-features
+      working-directory: hangman_boot
   host:
     runs-on: ubuntu-latest
     steps:
@@ -59,3 +71,6 @@ jobs:
     - name: rustfmt hangman_utils
       run: cargo fmt --check
       working-directory: hangman_utils
+    - name: rustfmt hangman_boot
+      run: cargo fmt --check
+      working-directory: hangman_boot

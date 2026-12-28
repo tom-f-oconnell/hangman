@@ -1,0 +1,17 @@
+# Just in case we want to target a nRF52 chip without floating-point support
+[target.thumbv7em-none-eabi]
+rustflags = [
+  "-C", "link-arg=-Tlink.x",
+]
+# seems to also work with nRF52840
+runner = "probe-rs download --chip nRF52832_xxAA"
+
+[target.thumbv7em-none-eabihf]
+rustflags = [
+  "-C", "link-arg=-Tlink.x",
+]
+# seems to also work with nRF52840
+runner = "probe-rs download --chip nRF52832_xxAA"
+
+[build]
+target = "thumbv7em-none-eabihf"     # Cortex-M4F and Cortex-M7F (with FPU)

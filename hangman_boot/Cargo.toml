@@ -1,0 +1,21 @@
+[package]
+name = "hangman-boot"
+version = "0.1.0"
+authors = ["Kesavan Yogeswaran"]
+edition = "2021"
+
+[dependencies]
+cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "0.7"
+embassy-boot-nrf = { version = "0.2", features = ["softdevice"] }
+embassy-nrf = { version = "0.1", features = ["unstable-pac"] }
+embassy-sync = "0.5"
+
+[features]
+nrf52832 = ["embassy-nrf/nrf52832"]
+nrf52840 = ["embassy-nrf/nrf52840"]
+default = ["nrf52832"]
+
+[profile.release]
+debug = 2
+opt-level = "s"
