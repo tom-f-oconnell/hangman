@@ -13,6 +13,7 @@
 // limitations under the License.
 
 mod advertising;
+mod dfu;
 mod gatt_server;
 mod gatt_types;
 mod task;
@@ -30,6 +31,9 @@ type MeasureChannel = Sender<'static, NoopRawMutex, weight::Command, MEASURE_COM
 /// something of this form.
 const ADVERTISED_NAME: &[u8] = env!("ADVERTISED_NAME").as_bytes();
 
+/// Maximum size of an ATT packet, including a 3-byte header
+const ATT_MTU: u16 = 48;
+
 fn softdevice_config() -> nrf_softdevice::Config {
     use nrf_softdevice::raw;
     let advertised_name_len: u16 = ADVERTISED_NAME.len() as u16;
@@ -46,9 +50,9 @@ fn softdevice_config() -> nrf_softdevice::Config {
         }),
         conn_gatt: Some(raw::ble_gatt_conn_cfg_t {
             // Set to something small-ish since individual GATT transactions are small (guessing
-            // ~10 bytes). Might want to bump this up if we add DFU support. Don't really know what
-            // I'm doing here.
-            att_mtu: 48,
+            // ~10 bytes). DFU would be faster with a larger MTU, but that would need more RAM for
+            // the SoftDevice. Don't really know what I'm doing here.
+            att_mtu: ATT_MTU,
         }),
         gatts_attr_tab_size: Some(raw::ble_gatts_cfg_attr_tab_size_t {
             // Using default value of BLE_GATTS_ATTR_TAB_SIZE_DEFAULT

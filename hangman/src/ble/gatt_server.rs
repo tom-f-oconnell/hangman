@@ -15,8 +15,8 @@
 extern crate alloc;
 
 use super::gatt_types::{CalibrationCurve, ControlOpcode, DataOpcode, DataPoint};
-use super::MeasureChannel;
-use crate::{battery_voltage, weight};
+use super::{dfu, MeasureChannel};
+use crate::{battery_voltage, nonvolatile::SharedFlash, weight};
 use alloc::boxed::Box;
 use embassy_sync::{blocking_mutex::raw::NoopRawMutex, signal::Signal};
 use embassy_time::{Duration, Timer};
@@ -28,6 +28,7 @@ use once_cell::sync::OnceCell;
 #[nrf_softdevice::gatt_server]
 struct Server {
     progressor: ProgressorService,
+    dfu: DfuService,
 }
 
 impl Server {
@@ -49,6 +50,16 @@ struct ProgressorService {
     control: ControlOpcode,
 }
 
+/// Nordic's Secure DFU service
+#[nrf_softdevice::gatt_service(uuid = "FE59")]
+struct DfuService {
+    #[characteristic(uuid = "8EC90001-F315-4F60-9FB8-838830DAEA50", write, notify)]
+    control: dfu::ControlPayload,
+
+    #[characteristic(uuid = "8EC90002-F315-4F60-9FB8-838830DAEA50", write_without_response)]
+    packet: dfu::PacketPayload,
+}
+
 static GATT_SERVER: OnceCell<Server> = OnceCell::new();
 
 pub(crate) fn init(sd: &mut Softdevice) -> Result<(), ()> {
@@ -59,6 +70,13 @@ fn notify_data(data: DataOpcode, connection: &Connection) -> Result<(), NotifyVa
     Server::get()
         .progressor
         .data_notify(connection, &data.into())
+}
+
+pub(super) fn notify_dfu(
+    response: &dfu::ControlPayload,
+    connection: &Connection,
+) -> Result<(), NotifyValueError> {
+    Server::get().dfu.control_notify(connection, response)
 }
 
 /// Test function for sending out raw notifications
@@ -186,31 +204,62 @@ fn on_control_message(message: ControlOpcode, conn: &Connection, measure_ch: &Me
 }
 
 /// Run gatt server until there is a disconnect
-pub(crate) async fn run(conn: &Connection, measure_ch: &MeasureChannel) {
+///
+/// Returns true if a firmware update was received and is ready to be installed by resetting.
+pub(crate) async fn run(
+    conn: &Connection,
+    measure_ch: &MeasureChannel,
+    flash: &'static SharedFlash,
+    dfu_ch: &dfu::MessageChannel,
+) -> bool {
     let server = Server::get();
     let low_power_signal = Signal::<NoopRawMutex, ()>::new();
     let mut low_power_notified = false;
+    let disconnected_signal = Signal::<NoopRawMutex, ()>::new();
+
+    let mut is_battery_low = || {
+        if !battery_voltage::is_low() {
+            return false;
+        }
+        if !low_power_notified {
+            low_power_notified = true;
+            defmt::error!("Low battery warning");
+            if notify_data(DataOpcode::LowPowerWarning, conn).is_err() {
+                defmt::error!("Failed to notify low power warning");
+            }
+            low_power_signal.signal(());
+        }
+        true
+    };
 
     let server_fut = nrf_softdevice::ble::gatt_server::run(conn, server, |e| match e {
         ServerEvent::Progressor(e) => match e {
             ProgressorServiceEvent::ControlWrite(value) => {
-                if battery_voltage::is_low() {
-                    if !low_power_notified {
-                        low_power_notified = true;
-                        defmt::error!("Low battery warning");
-                        if notify_data(DataOpcode::LowPowerWarning, conn).is_err() {
-                            defmt::error!("Failed to notify low power warning");
-                        }
-                        low_power_signal.signal(());
-                    }
-                    return;
+                if !is_battery_low() {
+                    on_control_message(value, conn, measure_ch);
                 }
-                on_control_message(value, conn, measure_ch);
             }
             ProgressorServiceEvent::DataCccdWrite { notifications } => {
                 defmt::debug!("DataCccdWrite: {}", notifications);
             }
         },
+        ServerEvent::Dfu(e) => {
+            let message = match e {
+                DfuServiceEvent::ControlWrite(value) => dfu::Message::Control(value),
+                DfuServiceEvent::PacketWrite(value) => dfu::Message::Packet(value),
+                DfuServiceEvent::ControlCccdWrite { notifications } => {
+                    defmt::debug!("ControlCccdWrite: {}", notifications);
+                    return;
+                }
+            };
+            if !is_battery_low() && dfu_ch.try_send(message).is_err() {
+                // The update can't succeed with a missing message, so let the peer know right away
+                defmt::error!("Failed to send DFU message");
+                if conn.disconnect().is_err() {
+                    defmt::error!("Failed to disconnect");
+                }
+            }
+        }
     });
 
     let disconnect_fut = async {
@@ -223,5 +272,14 @@ pub(crate) async fn run(conn: &Connection, measure_ch: &MeasureChannel) {
         core::future::pending::<()>().await;
     };
 
-    embassy_futures::select::select(server_fut, disconnect_fut).await;
+    let connection_fut = async {
+        embassy_futures::select::select(server_fut, disconnect_fut).await;
+        disconnected_signal.signal(());
+    };
+
+    // Flash operations can't be cancelled, so DFU needs to be told about the disconnect rather than
+    // be dropped.
+    let dfu_fut = dfu::run(conn, flash, dfu_ch, &disconnected_signal);
+    let ((), update_ready) = embassy_futures::join::join(connection_fut, dfu_fut).await;
+    update_ready
 }

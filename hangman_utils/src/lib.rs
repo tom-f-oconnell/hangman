@@ -18,6 +18,7 @@
 #[macro_use]
 pub mod log;
 pub mod two_point_cal;
+pub mod vector_table;
 
 /// Convert a signed integer in a u32 container to a signed integer
 pub const fn convert_signed_to_i32<const BITS: u32>(mut input: u32) -> i32 {

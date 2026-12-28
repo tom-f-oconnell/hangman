@@ -165,7 +165,7 @@ async fn main(spawner: Spawner) -> ! {
 
     // Use SW1 = power button for wakeup
     let wakeup_button = Button::new(p.P0_09.degrade(), button::Polarity::ActiveLow, true);
-    spawner.must_spawn(ble::task_fn(sd, ch.sender(), wakeup_button));
+    spawner.must_spawn(ble::task_fn(sd, ch.sender(), wakeup_button, flash));
 
     loop {
         core::future::pending::<()>().await;

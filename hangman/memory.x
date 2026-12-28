@@ -6,16 +6,30 @@ MEMORY
   /* Bootloader starts at 0xE0000 for the USB dongle */
   /* Reserve 256K of flash space for Softdevice + applicaiton code + constants, which fits on a
   nRF52832 or nRF52840 */
-  /* The custom sections below are defined purely for documentation purposes. Only FLASH and RAM are used. */
+  /* The USER_CONSTANTS and SOFTDEVICE sections below are defined purely for documentation purposes. */
   SOFTDEVICE (r) : ORIGIN = 0x00000, LENGTH = 0x1C000
   FLASH : ORIGIN = 0x1C000, LENGTH = 0x23000
   /* Reserve one 4kB page of flash for constants that should not be overwritten during normal programming */
   USER_CONSTANTS (r) : ORIGIN = 0x3F000, LENGTH = 0x1000
+  /* The sections below are only used for firmware updates over BLE and need a chip with at least
+  512K of flash. Keep them in sync with hangman_boot/memory.x. */
+  /* The incoming firmware image. This must be one page larger than FLASH. */
+  DFU (r) : ORIGIN = 0x40000, LENGTH = 0x24000
+  BOOTLOADER_STATE (r) : ORIGIN = 0x79000, LENGTH = 0x1000
+  BOOTLOADER (r) : ORIGIN = 0x7A000, LENGTH = 0x6000
   /* MBR + SoftDevice require some amount of RAM. It'll tell us at boot (via logs) what the right
   value is */
   /* Artificially constraining RAM to that of the smallest nRF52 chip */
   RAM : ORIGIN = 0x20000000 + 7952, LENGTH = 24K - 7952
 }
+
+__bootloader_active_start = ORIGIN(FLASH);
+__bootloader_active_end = ORIGIN(FLASH) + LENGTH(FLASH);
+__bootloader_dfu_start = ORIGIN(DFU);
+__bootloader_dfu_end = ORIGIN(DFU) + LENGTH(DFU);
+__bootloader_state_start = ORIGIN(BOOTLOADER_STATE);
+__bootloader_state_end = ORIGIN(BOOTLOADER_STATE) + LENGTH(BOOTLOADER_STATE);
+__bootloader_start = ORIGIN(BOOTLOADER);
 
 /* This is where the call stack will be allocated. */
 /* The stack is of the full descending type. */
