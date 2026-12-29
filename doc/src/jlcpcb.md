@@ -61,22 +61,48 @@ room for the header, the plug, and the wires leaving it before soldering it in.
 
 - The header is 4.8mm tall and the plug goes in from the edge of the board next to J1. The
   footprint is drawn on the back of the board, but the header can be soldered to either side.
-- The holes are labeled on both sides of the board. From left to right when looking at the front:
-  A- (white), A+ (green or blue), E- (black), E+ (red).
-- There's no pin for the cable shield and the plug sits over the `SHIELD` pad. Solder the shield
-  wire to the E- hole of J1 instead, or crimp it into the E- contact along with the black wire.
+- There's no pin for the cable shield and the plug sits over the `SHIELD` pad. Connect the shield
+  to E- along with the black wire instead.
 
-| Part                  | Part number            | DigiKey       | LCSC    |
-|-----------------------|------------------------|---------------|---------|
-| Header                | JST S4B-PH-K-S(LF)(SN) | 455-1721-ND   | C157926 |
-| Plug housing          | JST PHR-4              | 455-1164-ND   | C111514 |
-| Contact for 24-30 AWG | JST SPH-002T-P0.5S     | 455-1127-1-ND | C111515 |
-| Contact for 28-32 AWG | JST SPH-004T-P0.5S     | 455-1318-1-ND | C160351 |
+Each hole is labeled on both sides of the board:
+
+| J4 pin | Label | Signal                | Load cell wire         |
+|--------|-------|-----------------------|------------------------|
+| 1      | A-    | Signal -              | White                  |
+| 2      | A+    | Signal +              | Green or blue          |
+| 3      | E-    | Excitation - (ground) | Black, plus the shield |
+| 4      | E+    | Excitation +          | Red                    |
+
+Pin 1 is the pad with square corners. A header on the front of the board sits the other way around
+from one on the back, so go by the labels rather than by any pin 1 mark on the header.
+
+The easiest way to put a plug on the load cell is to splice a ready-made cable onto its wires:
+
+| Part            | Part number                                        | DigiKey      | LCSC    |
+|-----------------|----------------------------------------------------|--------------|---------|
+| Header          | JST S4B-PH-K-S(LF)(SN)                             | 455-1721-ND  | C157926 |
+| Cable with plug | Adafruit 5088 (JST PH compatible plug/socket pair) | 1528-5088-ND |         |
+
+- Only the half of the cable pair that plugs into the header is needed.
+- Don't go by the colors of the cable's wires, which may not line up with the load cell's. Solder
+  the header to the board and plug the cable in, then match each of its wires to the label next to
+  the hole that it lines up with.
+- Stagger the splices and cover each one with heat-shrink tubing that reaches well past the solder
+  on both sides, so that the wires can't flex at the joint.
+- If there's no room for the header, the pair can be used without it: solder the wires of one half
+  to J1 and splice the other half onto the load cell wires.
+
+Alternatively, crimp a plug directly onto the load cell wires:
+
+| Part                  | Part number        | DigiKey       | LCSC    |
+|-----------------------|--------------------|---------------|---------|
+| Plug housing          | JST PHR-4          | 455-1164-ND   | C111514 |
+| Contact for 24-30 AWG | JST SPH-002T-P0.5S | 455-1127-1-ND | C111515 |
+| Contact for 28-32 AWG | JST SPH-004T-P0.5S | 455-1318-1-ND | C160351 |
 
 Pick the contact by the insulation diameter of the load cell's wires: 0.9-1.5mm for the SPH-002T
 and 0.5-0.9mm for the SPH-004T. An inexpensive ratcheting crimp tool for small open-barrel contacts
-such as the IWISS IWS-3220M covers both, as does the Engineer PA-09. To avoid crimping, cut
-pre-crimped PH jumper leads (e.g. JST ASPHSPH24K152) in half and splice them onto the wires.
+such as the IWISS IWS-3220M covers both, as does the Engineer PA-09.
 
 ## Fabrication files
 
